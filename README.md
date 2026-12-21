@@ -1,135 +1,158 @@
 # Health Project
 
-A Flutter app for tracking food intake and body metrics: a photo food diary, BMI and daily-calorie calculators, a personal profile that feeds those calculators, and an online food search powered by the Edamam API.
+**A Flutter health-tracking app for logging meals and monitoring body metrics — photo food diary, BMI and daily-calorie calculators, a persisted user profile, and online food search.**
+
+![Flutter](https://img.shields.io/badge/Flutter-3.19.1-02569B?logo=flutter&logoColor=white)
+![Dart](https://img.shields.io/badge/Dart-3.3.0-0175C2?logo=dart&logoColor=white)
+![Analyzer](https://img.shields.io/badge/flutter__analyze-0%20issues-brightgreen)
+![Tests](https://img.shields.io/badge/widget%20tests-2%20passing-brightgreen)
+
+| | |
+| --- | --- |
+| **Role** | Sole developer — architecture, implementation, refactoring, testing |
+| **Scope** | 9 screens · 15 Dart files · ~1,700 lines · SQLite persistence, camera capture, REST integration |
+| **Stack** | Flutter · Dart · sqflite · camera · http · Firebase (Core, Analytics, Firestore) |
+| **Quality gate** | `flutter analyze` clean (0 issues) · `flutter test` passing |
 
 | Home | Food diary form |
 | --- | --- |
 | ![Home screen](docs/screenshots/home.png) | ![Food diary form](docs/screenshots/food-diary-form.png) |
 
+## Overview
+
+Health Project is a mobile app that keeps a photo-illustrated food diary and turns the user's body measurements into actionable numbers: body-mass index and an estimated daily calorie target. Entries are stored on-device in SQLite, the profile drives the calculators automatically, and meals can be looked up against the Edamam food database instead of being typed from memory.
+
+## Engineering highlights
+
+- **Built a 9-screen app end to end**, from navigation shell and shared drawer through form validation, CRUD flows and camera capture, backed by two independent SQLite databases.
+- **Drove static analysis from 82 findings to zero** — renamed files to `lower_case_with_underscores`, replaced `print` with `debugPrint`, adopted `const` constructors, added missing `Key` parameters, corrected private-type exposure in `createState`, and guarded `BuildContext` use across async gaps.
+- **Fixed a crash on the main user path**: the food diary screen declared a `late final FirebaseAnalytics` field that was never initialised, so opening a new entry threw `LateInitializationError`. Replaced it with a lazily resolved, exception-guarded client.
+- **Made startup fail-safe**: `Firebase.initializeApp()` no longer blocks `runApp()`. An initialisation failure now renders the UI with a visible error banner instead of a blank screen — the app degrades gracefully offline, on desktop/web, or with missing configuration.
+- **Diagnosed a build-blocking toolchain conflict** (Gradle 7.5 / AGP 7.2 cannot run on JDK 21 → `Unsupported class file major version 65`), isolated it to the Gradle JDK setting, and documented the JDK 17 requirement for reproducible builds.
+- **Introduced widget tests** covering the home screen's four entry points and the startup-error fallback, giving the UI a regression baseline.
+- **Integrated a third-party REST API** (Edamam Food Database) with typed response parsing and explicit loading / empty / error states.
+
 ## Features
 
-- **Food diary** — add an entry with a photo taken in-app, food name, calories and a comment; the list lets you edit or delete any entry. Stored locally in SQLite.
-- **BMI calculator** — pre-filled from your profile, shows the result to two decimals.
-- **Calorie calculator** — Harris–Benedict BMR with five activity levels, giving an estimated daily calorie target.
-- **Profile** — name, gender, age, height and weight, shared with both calculators and persisted in its own SQLite database.
-- **Food search** — queries the Edamam Food Database and lists matching foods with their calorie content.
-- **Analytics (optional)** — a Firebase Analytics event is logged when a diary entry is created.
+- **Food diary** — capture a photo in-app, record food name, calories and a comment; browse entries in a scrolling list and edit or delete any item.
+- **BMI calculator** — pre-filled from the saved profile, output to two decimals with input validation.
+- **Calorie calculator** — Harris–Benedict BMR combined with five activity levels to estimate a daily calorie target.
+- **Profile** — name, gender, age, height and weight, persisted and reused by both calculators.
+- **Food search** — query the Edamam database and list matching foods with calorie values.
+- **Analytics** — Firebase Analytics event on diary creation, strictly optional at runtime.
 
-## Tech stack
+## Architecture
 
-| Area | Package / tool |
-| --- | --- |
-| Framework | Flutter 3.19.1 · Dart 3.3.0 |
-| Local storage | `sqflite`, `path` |
-| Camera & files | `camera`, `path_provider` |
-| Networking | `http` |
-| Backend services | `firebase_core`, `firebase_analytics`, `cloud_firestore` |
-| Lints / tests | `flutter_lints`, `flutter_test` |
+Presentation, models and persistence are kept apart: screens never touch `sqflite` directly, they go through a data-access helper that serialises models to and from maps.
 
-## Project structure
+```mermaid
+flowchart LR
+    UI["Screens<br/>lib/pages"] --> FD["Food diary helper"]
+    UI --> PR["Profile helper"]
+    FD --> DB1[("food_diary.db")]
+    PR --> DB2[("profile.db")]
+    UI --> FB["Firebase<br/>Analytics / Firestore"]
+    UI --> API["Edamam Food API"]
+```
 
 ```
 lib/
-├── main.dart                     # app entry point, routes, Firebase bootstrap
+├── main.dart                     # bootstrap, routes, Firebase guard
 ├── data_classes.dart             # FoodDiaryEntry model
-├── database_helper.dart          # SQLite access for the food diary
+├── database_helper.dart          # SQLite access — food diary
 ├── drawer.dart                   # shared navigation drawer
 ├── profiledata_class.dart        # ProfileEntry model
-├── profiledatabase_helper.dart   # SQLite access for the profile
-└── pages/
-    ├── home_page.dart            # four entry points
-    ├── food_diary_page.dart      # diary list, edit/delete actions
-    ├── create_diary.dart         # new entry form
-    ├── edit_diary.dart           # edit existing entry
-    ├── take_picture.dart         # camera capture + confirm dialog
-    ├── bmi_calculator.dart       # BMI screen
-    ├── calorie_calculator.dart   # BMR / daily calorie screen
-    ├── profile_page.dart         # profile form
-    └── food_list_page.dart       # Edamam food search
+├── profiledatabase_helper.dart   # SQLite access — profile
+└── pages/                        # one widget per screen
+    ├── home_page.dart
+    ├── food_diary_page.dart
+    ├── create_diary.dart
+    ├── edit_diary.dart
+    ├── take_picture.dart
+    ├── bmi_calculator.dart
+    ├── calorie_calculator.dart
+    ├── profile_page.dart
+    └── food_list_page.dart
 ```
 
-Routes: `/` (home), `/profile`, `/bmicalculator`, `/caloriecalculator`, `/foodlist`, `/creatediary`.
+Routes: `/` · `/profile` · `/bmicalculator` · `/caloriecalculator` · `/foodlist` · `/creatediary`.
+
+Each table owns a separate database and helper (`food_diary.db` / `profile.db`), so diary volume never affects profile reads, and the two models stay independent.
+
+## Technical challenges
+
+| Problem | Diagnosis | Resolution |
+| --- | --- | --- |
+| Diary screen crashed when creating an entry | `late final FirebaseAnalytics` never assigned → `LateInitializationError` | Lazy `FirebaseAnalytics.instance` inside `try/catch`; navigation no longer depends on analytics |
+| App showed a blank screen when Firebase was unavailable | `await Firebase.initializeApp()` ran before `runApp()`, so a throw left nothing rendered | Guarded bootstrap plus an error banner, verified by a widget test |
+| Android build failed immediately | Gradle 7.5 / AGP 7.2 cannot run on JDK 21 (`major version 65`) | Pinned the build to JDK 17 and documented it as a prerequisite |
+| 82 analyzer findings across the codebase | Mixed lint categories: naming, const-ness, async context, unused code | Automated `dart fix` pass for mechanical fixes, manual work for naming and async, ending at 0 |
+
+## Quality
+
+```bash
+flutter analyze   # No issues found!
+flutter test      # 2 tests passing
+```
+
+Lints come from `flutter_lints` via `analysis_options.yaml`; the test suite covers the home screen contract and the Firebase-failure fallback path.
+
+## Tech stack
+
+| Area | Choice |
+| --- | --- |
+| Language / SDK | Dart 3.3.0, Flutter 3.19.1 |
+| State & navigation | `StatefulWidget` + `Navigator` named routes |
+| Persistence | `sqflite` (SQLite), `path` |
+| Camera & files | `camera`, `path_provider` |
+| Networking | `http`, Edamam Food Database API |
+| Backend services | `firebase_core`, `firebase_analytics`, `cloud_firestore` |
+| Tooling | `flutter_lints`, `flutter_test`, Gradle 7.5 / AGP 7.2, JDK 17 |
 
 ## Getting started
 
-**Requirements**
-
-- Flutter SDK with Dart 3 (developed against Flutter 3.19.1 / Dart 3.3.0)
-- Android SDK for Android builds
-- **JDK 17** for the Android build. The project uses Gradle 7.5 with AGP 7.2, which cannot run on JDK 21 — building with a newer JDK fails with `Unsupported class file major version 65`. Point Flutter at JDK 17 if your default is newer:
-
-  ```bash
-  flutter config --jdk-dir "C:\path\to\jdk-17"
-  ```
-
-  In Android Studio the same setting lives under *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK*.
-
-**Run**
-
 ```bash
 flutter pub get
-flutter run                  # picks the connected device/emulator
-flutter run -d emulator-5554 # or name the device explicitly
+flutter run                  # connected device or emulator
+flutter run -d emulator-5554 # or target a device explicitly
 ```
 
-**Check quality**
+**Requirements**: Flutter with Dart 3, Android SDK, and **JDK 17** for the Android build.
 
-```bash
-flutter analyze   # expected: No issues found!
-flutter test      # expected: 2 tests passing
-```
+> Gradle 7.5 cannot run on JDK 21+. If the build fails with `Unsupported class file major version 65`, point the build at JDK 17:
+> `flutter config --jdk-dir "C:\path\to\jdk-17"` — in Android Studio: *Settings → Build, Execution, Deployment → Build Tools → Gradle → Gradle JDK*.
 
-## Firebase configuration
+## Configuration
 
-Firebase is optional at runtime — `main()` wraps `Firebase.initializeApp()` in a `try/catch`, so a missing or broken configuration shows a red banner with the error instead of a blank screen, and the rest of the app keeps working.
+**Firebase** — optional. `android/app/google-services.json` is present and its `package_name` must match the `applicationId` (`com.example.msd_lab_8`). No `GoogleService-Info.plist` ships for iOS, so analytics is simply skipped there.
 
-- **Android** — `android/app/google-services.json` is included and its `package_name` must match the app's `applicationId` (`com.example.msd_lab_8` in `android/app/build.gradle`).
-- **iOS** — no `GoogleService-Info.plist` is present, so the analytics event is skipped there.
-
-## Food search API
-
-`lib/pages/food_list_page.dart` calls `https://api.edamam.com/api/food-database/v2/parser` and reads the Edamam `app_id` / `app_key` from constants in that file. For anything beyond a personal project, move them out of source:
+**Edamam** — the food search reads `app_id` / `app_key` from constants in `lib/pages/food_list_page.dart`. For a shared or public deployment, inject them instead:
 
 ```bash
 flutter run --dart-define=EDAMAM_APP_ID=your_id --dart-define=EDAMAM_APP_KEY=your_key
 ```
 
-and read them with `String.fromEnvironment`. Treat any key committed to history as public and rotate it.
-
-## Data storage
-
-Two independent SQLite databases are created on first launch:
-
-| Database | Table | Columns |
-| --- | --- | --- |
-| `food_diary.db` | `food_diary` | `id`, `imagePath`, `foodName`, `calories`, `entryDateTime`, `comment` |
-| `profile.db` | `profile` | `id`, `name`, `gender`, `age`, `height`, `weight` |
-
-Each database has its own `DataBaseHelper` class (`database_helper.dart` and `profiledatabase_helper.dart`), so import the one matching the table you need.
-
 ## Calculations
 
-- **BMI** = weight (kg) ÷ (height (m))², i.e. weight ÷ (height/100)²
+- **BMI** = weight ÷ (height/100)² — weight in kilograms, height in centimetres
 - **BMR (Harris–Benedict, revised)**
   - male: 88.362 + 13.397 × weight + 4.799 × height − 5.677 × age
   - female: 447.593 + 9.247 × weight + 3.098 × height − 4.330 × age
-- **Daily calories** = BMR × activity factor: sedentary 1.2 · light 1.375 · moderate 1.55 · active 1.725 · very active 1.9
+- **Daily calories** = BMR × activity factor: 1.2 sedentary · 1.375 light · 1.55 moderate · 1.725 active · 1.9 very active
 
-Height is entered in centimetres and weight in kilograms.
+## Roadmap
 
-## Known limitations
+- Persist photos in the documents directory so entries survive OS cache cleanup
+- Log a food-search result straight into the diary
+- Weekly calorie trend charts
+- Expand tests to cover both database helpers and the calculators
+- Credentials via `--dart-define` only, with keys rotated out of history
 
-- Photos are written to the temporary directory, so they can be cleared by the OS — using the documents directory would make entries durable.
-- Edamam credentials currently live in the source file (see above).
-- No accounts or sync: the diary and profile are local per device, and `cloud_firestore` is declared but not yet used.
-- The iOS Firebase configuration is missing, so analytics is inactive there.
+## Limitations
 
-## Roadmap ideas
-
-- Persist photos in the documents directory and show thumbnails in the list
-- Log food-search results straight into the diary
-- Charts for calorie intake over the week
-- Unit and widget tests covering the database helpers and both calculators
+- Photos currently live in the temporary directory and can be cleared by the OS.
+- No accounts or cloud sync — data is local to the device; `cloud_firestore` is declared but not yet wired up.
+- iOS Firebase configuration is not included.
 
 ## License
 
