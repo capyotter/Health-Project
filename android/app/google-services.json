@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "58316334714",
+    "project_id": "msdproject-451bb",
+    "storage_bucket": "msdproject-451bb.appspot.com"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:58316334714:android:82bed5503cd952988a7dc3",
+        "android_client_info": {
+          "package_name": "com.example.msd_lab_8"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "58316334714-pnan141qd5t0ftmo4dic26efoqif8pia.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBGCfh8IS9zEFQPz6rQ0v-nZTv990iLvGE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "58316334714-pnan141qd5t0ftmo4dic26efoqif8pia.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
